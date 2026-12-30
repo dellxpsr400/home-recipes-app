@@ -258,6 +258,13 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
     }
 
     // --- MEAL PLANNER ROUTES ---
+    if (path.startsWith('/api/meal-plans') || path.startsWith('/api/meal-plan-recipes')) {
+        return new Response(JSON.stringify({ error: 'Meal planner disabled' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+        });
+    }
+
     if (path === '/api/meal-plans' && request.method === 'GET') {
         const { results } = await env.DB.prepare("SELECT * FROM meal_plans WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
         return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
