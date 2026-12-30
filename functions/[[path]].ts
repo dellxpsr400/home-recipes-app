@@ -2,6 +2,7 @@
 /// <reference types="@cloudflare/workers-types" />
 interface Env {
   DB: D1Database;
+  N8N_AUTO_ADD_SECRET?: string;
 }
 
 // This captures the timestamp when the function is first initialized after a new deployment.
@@ -173,7 +174,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 if (path.startsWith('/api/auto-add') && request.method === 'POST') {
     const authHeader = request.headers.get('Authorization');
     
-    if (authHeader !== 'Bearer N8N_AUTO_ADD_SECRET_2026') {
+    if (!env.N8N_AUTO_ADD_SECRET || authHeader !== `Bearer ${env.N8N_AUTO_ADD_SECRET}`) {
         return new Response(JSON.stringify({ error: 'Unauthorized.' }), { status: 401 });
     }
 
