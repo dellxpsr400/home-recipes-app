@@ -449,7 +449,8 @@
                             ${tagsHtml}
                         `;
                         card.addEventListener('click', () => showRecipeDetails(recipe.id));
-                        card.addEventListener('dragstart', handleDragStart);
+                        //card.addEventListener('dragstart', handleDragStart);
+                        if (typeof handleDragStart === 'function') card.addEventListener('dragstart', handleDragStart);
                         container.appendChild(card);
                     });
                 } catch (error) {
