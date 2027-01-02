@@ -145,6 +145,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     
     // Get a single recipe by ID (publicly accessible, with extra data for logged-in users)
     if (path.match(/^\/api\/recipes\/\d+$/)) {
+      const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
       const recipeId = path.split('/').pop();
       const recipe = await env.DB.prepare("SELECT * FROM recipes WHERE id = ?").bind(recipeId).first<any>();
       if (!recipe) return new Response('Recipe not found', { status: 404 });
@@ -271,7 +272,6 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
 
     // --- MEAL PLANNER ROUTES ---
 
-    const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
       if (path === '/api/meal-log' && request.method === 'GET') {
       // If the current user is in the group, fetch logs for all group members
       const isShared = SHARED_USER_GROUP.includes(userId);
