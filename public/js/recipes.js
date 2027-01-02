@@ -166,7 +166,7 @@ export async function showRecipeDetails(recipeId) {
     return;
   }
 
-  recipeModalTitle.textContent = recipe.name;
+  recipeModalTitle.textContent = `${recipe.name} (${recipe.id})`;
 
   const idx = state.currentResultSet.indexOf(Number(recipeId));
   const total = state.currentResultSet.length;
@@ -243,7 +243,7 @@ export async function showRecipeDetails(recipeId) {
 
   const historyRows = Array.isArray(recipe.history) ? recipe.history.slice(0, 3) : [];
   const historyListHtml = historyRows.length
-    ? `<ul class="space-y-2 text-sm text-slate-700">${historyRows.map(() => '<li class="recipe-history-item"></li>').join('')}</ul>`
+    ? '<p class="recipe-history-inline text-sm text-slate-700"></p>'
     : '<p class="text-sm text-slate-500">No logged meals for this recipe yet.</p>';
   const historySectionHtml = `<div class="bg-slate-50 p-6 rounded-3xl mt-8 border border-slate-200/70"><h4 class="text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Meal History</h4>${historyListHtml}</div>`;
 
@@ -277,17 +277,17 @@ export async function showRecipeDetails(recipeId) {
     ${state.currentUserEmail ? ratingsSectionHtml : ''}
     ${historySectionHtml}
   `;
-  const historyItems = recipeModalContent.querySelectorAll('.recipe-history-item');
-  historyItems.forEach((li, i) => {
-    const row = historyRows[i] || {};
-    const dateEl = document.createElement('strong');
-    dateEl.className = 'font-semibold text-slate-900';
-    dateEl.textContent = row.eaten_date || '';
-    li.appendChild(dateEl);
-    if (row.notes) {
-      li.appendChild(document.createTextNode(` — ${row.notes}`));
-    }
-  });
+  const historyInline = recipeModalContent.querySelector('.recipe-history-inline');
+  if (historyInline) {
+    historyInline.textContent = historyRows.map((row) => row.eaten_date || '').filter(Boolean).join(', ');
+  }
+
+  // 3. Default any date input inside the modal to today's date (YYYY-MM-DD)
+  const todayStr = new Date().toISOString().split('T')[0];
+  const dateInput = recipeModal.querySelector('input[type="date"]');
+  if (dateInput && !dateInput.value) {
+    dateInput.value = todayStr;
+  }
 
 
   if (state.currentUserEmail && recipe.user_rating) {
