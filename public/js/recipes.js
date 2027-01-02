@@ -282,28 +282,64 @@ export async function showRecipeDetails(recipeId) {
     if (existingWrap) existingWrap.remove();
 
     const wrap = document.createElement('div');
-    wrap.className = 'meal-history-dates-wrap mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 text-sm text-slate-600';
+    wrap.className = 'meal-history-dates-wrap mt-3 pt-3 border-t border-slate-100 flex flex-col gap-2 text-sm text-slate-600';
 
-    const datesEl = document.createElement('span');
-    datesEl.className = 'recipe-history-inline';
+    const datesEl = document.createElement('ul');
+    datesEl.className = 'recipe-history-list space-y-1';
 
-    const formatDates = (rows) =>
-      rows.map((row) => row.eaten_date || '').filter(Boolean).join(', ');
+    const formatDaysAgo = (dateStr) => {
+      const parts = String(dateStr).split('-').map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
+      const entryUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+      const now = new Date();
+      const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((todayUtc - entryUtc) / 86400000);
+      if (diffDays === 0) return 'today';
+      if (diffDays === 1) return '1 day ago';
+      if (diffDays > 1) return `${diffDays} days ago`;
+      return diffDays === -1 ? 'in 1 day' : `in ${Math.abs(diffDays)} days`;
+    };
+
+    const renderDates = (rows) => {
+      datesEl.innerHTML = '';
+      if (!rows.length) {
+        const li = document.createElement('li');
+        li.className = 'text-slate-500';
+        li.textContent = 'No logged meals for this recipe yet.';
+        datesEl.appendChild(li);
+        return;
+      }
+      for (const row of rows) {
+        if (!row.eaten_date) continue;
+        const li = document.createElement('li');
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'font-medium text-slate-700';
+        dateSpan.textContent = row.eaten_date;
+        li.appendChild(dateSpan);
+
+        const rel = formatDaysAgo(row.eaten_date);
+        if (rel) {
+          const relSpan = document.createElement('span');
+          relSpan.className = 'ml-2 text-xs text-slate-400';
+          relSpan.textContent = `(${rel})`;
+          li.appendChild(relSpan);
+        }
+        datesEl.appendChild(li);
+      }
+    };
 
     let expanded = false;
-    datesEl.textContent = allHistoryRows.length
-      ? formatDates(historyRows)
-      : 'No logged meals for this recipe yet.';
+    renderDates(historyRows);
     wrap.appendChild(datesEl);
 
     if (allHistoryRows.length > 3) {
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
-      toggleBtn.className = 'text-xs font-bold text-indigo-600 hover:text-indigo-800 shrink-0';
+      toggleBtn.className = 'self-start text-xs font-bold text-indigo-600 hover:text-indigo-800';
       toggleBtn.textContent = `Show all (${allHistoryRows.length})`;
       toggleBtn.addEventListener('click', () => {
         expanded = !expanded;
-        datesEl.textContent = formatDates(expanded ? allHistoryRows : historyRows);
+        renderDates(expanded ? allHistoryRows : historyRows);
         toggleBtn.textContent = expanded ? 'Show last 3' : `Show all (${allHistoryRows.length})`;
       });
       wrap.appendChild(toggleBtn);
