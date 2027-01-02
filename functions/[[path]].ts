@@ -1,7 +1,8 @@
 // functions/[[path]].ts
-
+/// <reference types="@cloudflare/workers-types" />
 interface Env {
   DB: D1Database;
+  N8N_AUTO_ADD_SECRET?: string;
 }
 
 // This captures the timestamp when the function is first initialized after a new deployment.
@@ -165,52 +166,55 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return new Response(JSON.stringify(responsePayload), { headers: { 'Content-Type': 'application/json' } });
     }
 
-    // --- AUTOMATION ROUTES ---
+// --- AUTOMATION ROUTES UPDATED---
+// Change this line:
+// if (path === '/api/auto-add' && request.method === 'POST') {
+
+// To this (using .startsWith or adding the slash):
+if (path.startsWith('/api/auto-add') && request.method === 'POST') {
+    const authHeader = request.headers.get('Authorization');
     
-    // POST /api/auto-add - Webhook for n8n to push parsed recipes
-    if (path === '/api/auto-add' && request.method === 'POST') {
-        const authHeader = request.headers.get('Authorization');
-        
-        // Security check: Only allow requests with our specific secret token
-        if (authHeader !== 'Bearer N8N_AUTO_ADD_SECRET_2026') {
-            return new Response(JSON.stringify({ error: 'Unauthorized: Invalid token.' }), {
-                status: 401,
-                headers: { 'Content-Type': 'application/json' }
-            });
-        }
-
-        const payload = await request.json() as any;
-        const { id, name, tags, ingredients, instructions } = payload;
-
-        if (!id || !name || !ingredients || !instructions) {
-            return new Response(JSON.stringify({ error: 'Missing required recipe fields.' }), {
-                status: 400,
-                headers: { 'Content-Type': 'application/json' }
-            });
-        }
-
-        // UPSERT logic: Insert if new, overwrite if it already exists
-        await env.DB.prepare(`
-            INSERT INTO recipes (id, name, tags, ingredients, instructions) 
-            VALUES (?1, ?2, ?3, ?4, ?5)
-            ON CONFLICT(id) DO UPDATE SET 
-                name = excluded.name, 
-                tags = excluded.tags, 
-                ingredients = excluded.ingredients, 
-                instructions = excluded.instructions
-        `).bind(
-            id, 
-            name, 
-            tags || 'Pending Update', 
-            typeof ingredients === 'string' ? ingredients : JSON.stringify(ingredients), 
-            typeof instructions === 'string' ? instructions : JSON.stringify(instructions)
-        ).run();
-
-        return new Response(JSON.stringify({ success: true, message: `Recipe #${id} saved successfully.` }), {
-            status: 201,
-            headers: { 'Content-Type': 'application/json' }
-        });
+    if (!env.N8N_AUTO_ADD_SECRET || authHeader !== `Bearer ${env.N8N_AUTO_ADD_SECRET}`) {
+        return new Response(JSON.stringify({ error: 'Unauthorized.' }), { status: 401 });
     }
+
+    // Explicitly define the payload structure to resolve 'any' type errors
+    const payload: { 
+        id: number, 
+        name: string, 
+        tags?: string, 
+        ingredients: any, 
+        instructions: any, 
+        serves?: string 
+    } = await request.json();
+
+    const { id, name, tags, ingredients, instructions, serves } = payload;
+
+    if (!id || !name || !ingredients || !instructions) {
+        return new Response(JSON.stringify({ error: 'Missing required fields.' }), { status: 400 });
+    }
+
+    // Execute UPSERT with validated types
+    await env.DB.prepare(`
+        INSERT INTO recipes (id, name, tags, ingredients, instructions, serves) 
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        ON CONFLICT(id) DO UPDATE SET 
+            name = excluded.name, 
+            tags = excluded.tags, 
+            ingredients = excluded.ingredients, 
+            instructions = excluded.instructions,
+            serves = excluded.serves
+    `).bind(
+        id, 
+        name, 
+        tags ?? 'Pending Update', 
+        typeof ingredients === 'string' ? ingredients : JSON.stringify(ingredients), 
+        typeof instructions === 'string' ? instructions : JSON.stringify(instructions),
+        serves ?? null
+    ).run();
+
+    return new Response(JSON.stringify({ success: true }), { status: 201 });
+}
 
     
     // --- SECURE API ROUTES (Login required) ---
@@ -254,6 +258,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     }
 
     // --- MEAL PLANNER ROUTES ---
+    if (path.startsWith('/api/meal-plans') || path.startsWith('/api/meal-plan-recipes')) {
+        return new Response(JSON.stringify({ error: 'Meal planner disabled' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+        });
+    }
+
     if (path === '/api/meal-plans' && request.method === 'GET') {
         const { results } = await env.DB.prepare("SELECT * FROM meal_plans WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
         return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
@@ -340,22 +351,47 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         return new Response(JSON.stringify({ success: true }));
     }
 
-
     // --- MEAL LOG ROUTES ---
+//  if (path === '/api/meal-log' && request.method === 'GET') {
+//      const { results } = await env.DB.prepare(
+//        "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC"
+//      ).bind(userId).all();
+//      return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
+//    }
+//    
+//    if (path.startsWith('/api/meal-log') && request.method === 'POST') {
+//        const { recipe_id, eaten_date, notes } = (await request.json()) as { recipe_id: number; eaten_date: string; notes: string; };
+//       if (!recipe_id || !eaten_date) return new Response('recipe_id and eaten_date are required', { status: 400 });
+//        await env.DB.prepare("INSERT INTO meal_log (recipe_id, eaten_date, user_id, notes) VALUES (?, ?, ?, ?)").bind(recipe_id, eaten_date, userId, notes).run();
+//        return new Response(JSON.stringify({ success: true }), { status: 201 });
+//    }
+  
+// --- MEAL LOG ROUTES --- UPDATED FOR SHARED VIEW
+    // Define shared users
+    const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
+
     if (path === '/api/meal-log' && request.method === 'GET') {
-      const { results } = await env.DB.prepare(
-        "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC"
-      ).bind(userId).all();
+      // If the current user is in the group, fetch logs for all group members
+      const isShared = SHARED_USER_GROUP.includes(userId);
+      const query = isShared 
+        ? "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id IN (" + SHARED_USER_GROUP.map(() => '?').join(',') + ") ORDER BY ml.eaten_date DESC"
+        : "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC";
+      
+      const bindings = isShared ? SHARED_USER_GROUP : [userId];
+      
+      const { results } = await env.DB.prepare(query).bind(...bindings).all();
       return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
     }
     
     if (path.startsWith('/api/meal-log') && request.method === 'POST') {
         const { recipe_id, eaten_date, notes } = (await request.json()) as { recipe_id: number; eaten_date: string; notes: string; };
         if (!recipe_id || !eaten_date) return new Response('recipe_id and eaten_date are required', { status: 400 });
+        
+        // Log entries are still saved under the current user's specific ID for audit/tracking purposes
         await env.DB.prepare("INSERT INTO meal_log (recipe_id, eaten_date, user_id, notes) VALUES (?, ?, ?, ?)").bind(recipe_id, eaten_date, userId, notes).run();
         return new Response(JSON.stringify({ success: true }), { status: 201 });
     }
-    
+
     // --- SHOPPING LIST ROUTES (Secure) ---
     if (path === '/api/shopping-list' && request.method === 'GET') {
       const { results } = await env.DB.prepare(
