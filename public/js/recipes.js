@@ -241,11 +241,8 @@ export async function showRecipeDetails(recipeId) {
     ? `<button id="share-recipe-btn" data-recipe-id="${recipe.id}" class="text-slate-400 hover:text-indigo-600 font-bold text-xs uppercase tracking-widest flex items-center gap-2">Share Link</button>`
     : '';
 
-  const historyRows = Array.isArray(recipe.history) ? recipe.history.slice(0, 3) : [];
-  const historyListHtml = historyRows.length
-    ? '<p class="recipe-history-inline text-sm text-slate-700"></p>'
-    : '<p class="text-sm text-slate-500">No logged meals for this recipe yet.</p>';
-  const historySectionHtml = `<div class="bg-slate-50 p-6 rounded-3xl mt-8 border border-slate-200/70"><h4 class="text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Meal History</h4>${historyListHtml}</div>`;
+  const allHistoryRows = Array.isArray(recipe.history) ? recipe.history : [];
+  const historyRows = allHistoryRows.slice(0, 3);
 
   recipeModalContent.innerHTML = `
     ${servesHtml}
@@ -275,11 +272,44 @@ export async function showRecipeDetails(recipeId) {
       </div>
     </div>
     ${state.currentUserEmail ? ratingsSectionHtml : ''}
-    ${historySectionHtml}
-  `;
-  const historyInline = recipeModalContent.querySelector('.recipe-history-inline');
-  if (historyInline) {
-    historyInline.textContent = historyRows.map((row) => row.eaten_date || '').filter(Boolean).join(', ');
+`;
+  const mealHistoryHeading = Array.from(recipeModalContent.querySelectorAll('h4')).find(
+    (el) => el.textContent && el.textContent.trim().toUpperCase() === 'MEAL HISTORY'
+  );
+  const mealHistoryCard = mealHistoryHeading ? mealHistoryHeading.parentElement : null;
+  if (mealHistoryCard) {
+    const existingWrap = mealHistoryCard.querySelector('.meal-history-dates-wrap');
+    if (existingWrap) existingWrap.remove();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'meal-history-dates-wrap mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-3 text-sm text-slate-600';
+
+    const datesEl = document.createElement('span');
+    datesEl.className = 'recipe-history-inline';
+
+    const formatDates = (rows) =>
+      rows.map((row) => row.eaten_date || '').filter(Boolean).join(', ');
+
+    let expanded = false;
+    datesEl.textContent = allHistoryRows.length
+      ? formatDates(historyRows)
+      : 'No logged meals for this recipe yet.';
+    wrap.appendChild(datesEl);
+
+    if (allHistoryRows.length > 3) {
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'text-xs font-bold text-indigo-600 hover:text-indigo-800 shrink-0';
+      toggleBtn.textContent = `Show all (${allHistoryRows.length})`;
+      toggleBtn.addEventListener('click', () => {
+        expanded = !expanded;
+        datesEl.textContent = formatDates(expanded ? allHistoryRows : historyRows);
+        toggleBtn.textContent = expanded ? 'Show last 3' : `Show all (${allHistoryRows.length})`;
+      });
+      wrap.appendChild(toggleBtn);
+    }
+
+    mealHistoryCard.appendChild(wrap);
   }
 
   // 3. Default any date input inside the modal to today's date (YYYY-MM-DD)
