@@ -259,7 +259,8 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
 
     // --- MEAL PLANNER ROUTES ---
 
-    if (path === '/api/meal-log' && request.method === 'GET') {
+    const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
+      if (path === '/api/meal-log' && request.method === 'GET') {
       // If the current user is in the group, fetch logs for all group members
       const isShared = SHARED_USER_GROUP.includes(userId);
       const query = isShared 
