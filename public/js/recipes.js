@@ -152,18 +152,20 @@ export function navigateRecipe(direction) {
   }
 }
 
-export async function showRecipeDetails(recipeId) {
+export async function showRecipeDetails(recipeId, prefetchedRecipe = null) {
   state.currentRecipeId = recipeId;
   const recipeModal = document.getElementById('recipe-modal');
   const recipeModalTitle = document.getElementById('recipe-modal-title');
   const recipeModalContent = document.getElementById('recipe-modal-content');
 
-  let recipe;
-  try {
-    recipe = await apiFetch(`/api/recipes/${recipeId}`);
-  } catch (err) {
-    showToast(err instanceof ApiError ? err.message : 'Recipe missing or inaccessible.', 'error');
-    return;
+  let recipe = prefetchedRecipe;
+  if (!recipe) {
+    try {
+      recipe = await apiFetch(`/api/recipes/${recipeId}`);
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Recipe missing or inaccessible.', 'error');
+      return;
+    }
   }
 
   recipeModalTitle.textContent = `${recipe.name} (${recipe.id})`;
@@ -443,11 +445,11 @@ async function handleLogMeal(e) {
       body: JSON.stringify({ recipe_id: recipeId, eaten_date: eatenDate, notes: '' }),
     });
     showToast('Meal history updated!', 'success');
-    await showRecipeDetails(Number(recipeId));
+    const id = Number(recipeId);
+    const updated = await apiFetch(`/api/recipes/${id}`);
+    await showRecipeDetails(id, updated);
     try {
-      const updated = await apiFetch(`/api/recipes/${Number(recipeId)}`);
       if (updated && typeof updated.log_count !== 'undefined') {
-        const id = Number(recipeId);
         const selectors = [
           `li[data-recipe-id="${id}"]`,
           `.recipe-card[data-recipe-id="${id}"]`,
