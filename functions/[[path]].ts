@@ -339,17 +339,27 @@ function decodeJwtEmail(token: string): string | null {
   }
 }
 
+function getCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return rest.join('=') || null;
+  }
+  return null;
+}
+
 async function getIdentity(request: Request): Promise<{ email: string } | null> {
   const directEmail = request.headers.get('Cf-Access-Authenticated-User-Email');
   if (directEmail) {
     return { email: directEmail };
   }
 
-  const jwt = request.headers.get('Cf-Access-Jwt-Assertion');
+  const cookie = request.headers.get('cookie');
+  const jwt = request.headers.get('Cf-Access-Jwt-Assertion') || getCookieValue(cookie, 'CF_Authorization');
+
   try {
     const identityUrl = `https://${new URL(request.url).hostname}/cdn-cgi/access/get-identity`;
     const headers = new Headers();
-    const cookie = request.headers.get('cookie');
     if (cookie) headers.set('cookie', cookie);
     if (jwt) headers.set('Cf-Access-Jwt-Assertion', jwt);
 
@@ -357,10 +367,6 @@ async function getIdentity(request: Request): Promise<{ email: string } | null> 
     if (res.ok) {
       const data = (await res.json()) as { email?: string };
       if (data?.email) return { email: data.email };
-    } else {
-      console.error(`getIdentity failed with status: ${res.status} ${res.statusText}`);
-      const errorText = await res.text();
-      console.error(`getIdentity error response: ${errorText}`);
     }
   } catch (e: any) {
     console.error("Critical error in getIdentity fetch:", e.message);
