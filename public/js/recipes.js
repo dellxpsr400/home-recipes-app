@@ -241,6 +241,12 @@ export async function showRecipeDetails(recipeId) {
     ? `<button id="share-recipe-btn" data-recipe-id="${recipe.id}" class="text-slate-400 hover:text-indigo-600 font-bold text-xs uppercase tracking-widest flex items-center gap-2">Share Link</button>`
     : '';
 
+  const historyRows = Array.isArray(recipe.history) ? recipe.history : [];
+  const historyListHtml = historyRows.length
+    ? `<ul class="space-y-2 text-sm text-slate-700">${historyRows.map(() => '<li class="recipe-history-item"></li>').join('')}</ul>`
+    : '<p class="text-sm text-slate-500">No logged meals for this recipe yet.</p>';
+  const historySectionHtml = `<div class="bg-slate-50 p-6 rounded-3xl mt-8 border border-slate-200/70"><h4 class="text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Meal History</h4>${historyListHtml}</div>`;
+
   recipeModalContent.innerHTML = `
     ${servesHtml}
     ${ingredientsHtml}
@@ -269,7 +275,20 @@ export async function showRecipeDetails(recipeId) {
       </div>
     </div>
     ${state.currentUserEmail ? ratingsSectionHtml : ''}
+    ${historySectionHtml}
   `;
+  const historyItems = recipeModalContent.querySelectorAll('.recipe-history-item');
+  historyItems.forEach((li, i) => {
+    const row = historyRows[i] || {};
+    const dateEl = document.createElement('strong');
+    dateEl.className = 'font-semibold text-slate-900';
+    dateEl.textContent = row.eaten_date || '';
+    li.appendChild(dateEl);
+    if (row.notes) {
+      li.appendChild(document.createTextNode(` — ${row.notes}`));
+    }
+  });
+
 
   if (state.currentUserEmail && recipe.user_rating) {
     const starInput = document.querySelector(`.star-rating input[value="${recipe.user_rating}"]`);
