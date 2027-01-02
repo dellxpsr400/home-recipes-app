@@ -447,7 +447,13 @@ async function handleLogMeal(e) {
     try {
       const updated = await apiFetch(`/api/recipes/${Number(recipeId)}`);
       if (updated && typeof updated.log_count !== 'undefined') {
-        const card = document.querySelector(`[data-recipe-id="${Number(recipeId)}"]:not(#log-meal-btn):not(#save-rating-btn):not(#share-recipe-btn)`);
+        const id = Number(recipeId);
+        const selectors = [
+          `li[data-recipe-id="${id}"]`,
+          `.recipe-card[data-recipe-id="${id}"]`,
+          `[data-recipe-id="${id}"]:not(#log-meal-btn):not(#save-rating-btn):not(#share-recipe-btn)`,
+        ];
+        const card = selectors.map((sel) => document.querySelector(sel)).find(Boolean);
         const countEl = card?.querySelector('[data-log-count], .recipe-log-count');
         if (countEl) {
           countEl.textContent = countEl.dataset.logCountFormat === 'number'
@@ -457,10 +463,6 @@ async function handleLogMeal(e) {
       }
     } catch {
       // Non-blocking background card sync
-    }
-    const mealLogModal = document.getElementById('meal-log-modal');
-    if (mealLogModal && !mealLogModal.classList.contains('hidden')) {
-      await showMealHistory();
     }
   } catch (err) {
     showToast(err instanceof ApiError ? err.message : 'Could not log meal.', 'error');
