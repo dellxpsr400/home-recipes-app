@@ -241,7 +241,7 @@ export async function showRecipeDetails(recipeId) {
     ? `<button id="share-recipe-btn" data-recipe-id="${recipe.id}" class="text-slate-400 hover:text-indigo-600 font-bold text-xs uppercase tracking-widest flex items-center gap-2">Share Link</button>`
     : '';
 
-  const historyRows = Array.isArray(recipe.history) ? recipe.history : [];
+  const historyRows = Array.isArray(recipe.history) ? recipe.history.slice(0, 3) : [];
   const historyListHtml = historyRows.length
     ? `<ul class="space-y-2 text-sm text-slate-700">${historyRows.map(() => '<li class="recipe-history-item"></li>').join('')}</ul>`
     : '<p class="text-sm text-slate-500">No logged meals for this recipe yet.</p>';

@@ -165,8 +165,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           responsePayload.log_count = logCountResult?.count ?? 0;
 
           const historySql = isShared
-            ? `SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id IN (${groupPlaceholders}) ORDER BY eaten_date DESC`
-            : "SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id = ? ORDER BY eaten_date DESC";
+            ? `SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id IN (${groupPlaceholders}) ORDER BY eaten_date DESC LIMIT 3`
+            : "SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id = ? ORDER BY eaten_date DESC LIMIT 3";
           const historyResult = await env.DB.prepare(historySql).bind(...logCountBindings).all();
           responsePayload.history = historyResult.results ?? [];
           
