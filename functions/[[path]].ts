@@ -273,17 +273,30 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
     // --- MEAL PLANNER ROUTES ---
 
       if (path === '/api/meal-log' && request.method === 'GET') {
-      // If the current user is in the group, fetch logs for all group members
-      const isShared = SHARED_USER_GROUP.includes(userId);
-      const query = isShared 
-        ? "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id IN (" + SHARED_USER_GROUP.map(() => '?').join(',') + ") ORDER BY ml.eaten_date DESC"
-        : "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC";
-      
-      const bindings = isShared ? SHARED_USER_GROUP : [userId];
-      
-      const { results } = await env.DB.prepare(query).bind(...bindings).all();
-      return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
-    }
+        try {
+          const identity = await getIdentity(request);
+          if (!identity) {
+            return new Response(JSON.stringify({ error: 'Unauthorized: User identity could not be determined.' }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          const currentUserId = identity.email;
+          const isShared = SHARED_USER_GROUP.includes(currentUserId);
+          const query = isShared
+            ? "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id IN (" + SHARED_USER_GROUP.map(() => '?').join(',') + ") ORDER BY ml.eaten_date DESC"
+            : "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC";
+
+          const bindings = isShared ? SHARED_USER_GROUP : [currentUserId];
+          const { results } = await env.DB.prepare(query).bind(...bindings).all();
+          return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
+        } catch (err: any) {
+          return new Response(JSON.stringify({ error: err?.message || 'Internal Server Error' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
     
     if (path.startsWith('/api/meal-log') && request.method === 'POST') {
         const { recipe_id, eaten_date, notes } = (await request.json()) as { recipe_id: number; eaten_date: string; notes: string; };
