@@ -149,12 +149,24 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const recipe = await env.DB.prepare("SELECT * FROM recipes WHERE id = ?").bind(recipeId).first<any>();
       if (!recipe) return new Response('Recipe not found', { status: 404 });
 
-      let responsePayload: any = { ...recipe, log_count: 0, user_rating: null, user_notes: null };
+      let responsePayload: any = { ...recipe, log_count: 0, user_rating: null, user_notes: null, history: [] };
       const identity = await getIdentity(request);
       if (identity) {
           const userId = identity.email;
-          const logCountResult = (await env.DB.prepare("SELECT COUNT(*) as count FROM meal_log WHERE recipe_id = ? AND user_id = ?").bind(recipeId, userId).first()) as { count: number } | null;
+          const isShared = SHARED_USER_GROUP.includes(userId);
+          const groupPlaceholders = SHARED_USER_GROUP.map(() => '?').join(',');
+          const logCountSql = isShared
+            ? `SELECT COUNT(*) as count FROM meal_log WHERE recipe_id = ? AND user_id IN (${groupPlaceholders})`
+            : "SELECT COUNT(*) as count FROM meal_log WHERE recipe_id = ? AND user_id = ?";
+          const logCountBindings = isShared ? [recipeId, ...SHARED_USER_GROUP] : [recipeId, userId];
+          const logCountResult = (await env.DB.prepare(logCountSql).bind(...logCountBindings).first()) as { count: number } | null;
           responsePayload.log_count = logCountResult?.count ?? 0;
+
+          const historySql = isShared
+            ? `SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id IN (${groupPlaceholders}) ORDER BY eaten_date DESC`
+            : "SELECT eaten_date, notes, user_id FROM meal_log WHERE recipe_id = ? AND user_id = ? ORDER BY eaten_date DESC";
+          const historyResult = await env.DB.prepare(historySql).bind(...logCountBindings).all();
+          responsePayload.history = historyResult.results ?? [];
           
           const ratingResult = (await env.DB.prepare("SELECT rating, notes FROM recipe_ratings WHERE recipe_id = ? AND user_id = ?").bind(recipeId, userId).first()) as { rating: number; notes: string } | null;
           if (ratingResult) {
