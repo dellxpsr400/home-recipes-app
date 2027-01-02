@@ -50,6 +50,8 @@ function renderSharePage(recipe: any): Response {
 }
 
 
+const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
+
 export const onRequest: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -145,7 +147,6 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     
     // Get a single recipe by ID (publicly accessible, with extra data for logged-in users)
     if (path.match(/^\/api\/recipes\/\d+$/)) {
-      const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
       const recipeId = path.split('/').pop();
       const recipe = await env.DB.prepare("SELECT * FROM recipes WHERE id = ?").bind(recipeId).first<any>();
       if (!recipe) return new Response('Recipe not found', { status: 404 });
