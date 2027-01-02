@@ -326,23 +326,50 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
 };
 
 // Helper function to get user identity from Cloudflare Access
-async function getIdentity(request: Request): Promise<{ email: string } | null> {
-    try {
-        const identityUrl = `https://${new URL(request.url).hostname}/cdn-cgi/access/get-identity`;
-        const headers = new Headers();
-        headers.set('cookie', request.headers.get('cookie') || '');
-        
-        const res = await fetch(identityUrl, { headers });
+function decodeJwtEmail(token: string): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded)) as { email?: unknown };
+    return typeof payload.email === 'string' && payload.email ? payload.email : null;
+  } catch {
+    return null;
+  }
+}
 
-        if (!res.ok) {
-            console.error(`getIdentity failed with status: ${res.status} ${res.statusText}`);
-            const errorText = await res.text();
-            console.error(`getIdentity error response: ${errorText}`);
-            return null;
-        }
-        return await res.json();
-    } catch (e: any) {
-        console.error("Critical error in getIdentity fetch:", e.message);
-        return null;
+async function getIdentity(request: Request): Promise<{ email: string } | null> {
+  const directEmail = request.headers.get('Cf-Access-Authenticated-User-Email');
+  if (directEmail) {
+    return { email: directEmail };
+  }
+
+  const jwt = request.headers.get('Cf-Access-Jwt-Assertion');
+  try {
+    const identityUrl = `https://${new URL(request.url).hostname}/cdn-cgi/access/get-identity`;
+    const headers = new Headers();
+    const cookie = request.headers.get('cookie');
+    if (cookie) headers.set('cookie', cookie);
+    if (jwt) headers.set('Cf-Access-Jwt-Assertion', jwt);
+
+    const res = await fetch(identityUrl, { headers });
+    if (res.ok) {
+      const data = (await res.json()) as { email?: string };
+      if (data?.email) return { email: data.email };
+    } else {
+      console.error(`getIdentity failed with status: ${res.status} ${res.statusText}`);
+      const errorText = await res.text();
+      console.error(`getIdentity error response: ${errorText}`);
     }
+  } catch (e: any) {
+    console.error("Critical error in getIdentity fetch:", e.message);
+  }
+
+  if (jwt) {
+    const email = decodeJwtEmail(jwt);
+    if (email) return { email };
+  }
+
+  return null;
 }
