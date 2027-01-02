@@ -444,6 +444,20 @@ async function handleLogMeal(e) {
     });
     showToast('Meal history updated!', 'success');
     await showRecipeDetails(Number(recipeId));
+    try {
+      const updated = await apiFetch(`/api/recipes/${Number(recipeId)}`);
+      if (updated && typeof updated.log_count !== 'undefined') {
+        const card = document.querySelector(`[data-recipe-id="${Number(recipeId)}"]:not(#log-meal-btn):not(#save-rating-btn):not(#share-recipe-btn)`);
+        const countEl = card?.querySelector('[data-log-count], .recipe-log-count');
+        if (countEl) {
+          countEl.textContent = countEl.dataset.logCountFormat === 'number'
+            ? String(updated.log_count)
+            : `Eaten ${updated.log_count} times`;
+        }
+      }
+    } catch {
+      // Non-blocking background card sync
+    }
     const mealLogModal = document.getElementById('meal-log-modal');
     if (mealLogModal && !mealLogModal.classList.contains('hidden')) {
       await showMealHistory();
