@@ -443,7 +443,11 @@ async function handleLogMeal(e) {
       body: JSON.stringify({ recipe_id: recipeId, eaten_date: eatenDate, notes: '' }),
     });
     showToast('Meal history updated!', 'success');
-    toggleModal(document.getElementById('recipe-modal'), false);
+    await showRecipeDetails(Number(recipeId));
+    const mealLogModal = document.getElementById('meal-log-modal');
+    if (mealLogModal && !mealLogModal.classList.contains('hidden')) {
+      await showMealHistory();
+    }
   } catch (err) {
     showToast(err instanceof ApiError ? err.message : 'Could not log meal.', 'error');
   }
