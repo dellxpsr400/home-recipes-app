@@ -1,5 +1,5 @@
 name = "home-recipes-app-github"
-main = "src/index.ts" # Tells `wrangler dev` where your API code is
+main = "functions/[[path]].ts" # Pages Functions entrypoint
 compatibility_date = "2023-10-30"
 
 # Tells `wrangler dev` where your static HTML/JS files are

@@ -222,7 +222,7 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
     const identity = await getIdentity(request);
     if (!identity) {
         if (path.startsWith('/api/')) {
-            return new Response('Unauthorized: User identity could not be determined.', { status: 401 });
+            return new Response(JSON.stringify({ error: 'Unauthorized: User identity could not be determined.' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         }
         return context.next();
     }
@@ -258,117 +258,6 @@ if (path.startsWith('/api/auto-add') && request.method === 'POST') {
     }
 
     // --- MEAL PLANNER ROUTES ---
-    if (path.startsWith('/api/meal-plans') || path.startsWith('/api/meal-plan-recipes')) {
-        return new Response(JSON.stringify({ error: 'Meal planner disabled' }), {
-            status: 404,
-            headers: { 'Content-Type': 'application/json' },
-        });
-    }
-
-    if (path === '/api/meal-plans' && request.method === 'GET') {
-        const { results } = await env.DB.prepare("SELECT * FROM meal_plans WHERE user_id = ? ORDER BY created_at DESC").bind(userId).all();
-        return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
-    }
-
-    if (path === '/api/meal-plans' && request.method === 'POST') {
-        const { name } = (await request.json()) as { name: string };
-        if (!name) return new Response('Meal plan name is required', { status: 400 });
-        const { meta } = await env.DB.prepare("INSERT INTO meal_plans (user_id, name) VALUES (?, ?)").bind(userId, name).run();
-        return new Response(JSON.stringify({ success: true, id: meta.last_row_id }), { status: 201 });
-    }
-
-    if (path.match(/^\/api\/meal-plans\/\d+$/) && request.method === 'GET') {
-        const planId = path.split('/').pop();
-        const plan = await env.DB.prepare("SELECT * FROM meal_plans WHERE id = ? AND user_id = ?").bind(planId, userId).first();
-        if (!plan) return new Response('Meal plan not found', { status: 404 });
-        
-        const { results: recipes } = await env.DB.prepare(
-            `SELECT mpr.*, r.name as recipe_name 
-             FROM meal_plan_recipes mpr 
-             JOIN recipes r ON mpr.recipe_id = r.id 
-             WHERE mpr.meal_plan_id = ?`
-        ).bind(planId).all();
-
-        return new Response(JSON.stringify({ ...plan, recipes }), { headers: { 'Content-Type': 'application/json' } });
-    }
-
-    // POST /api/meal-plans/:id/shopping-list - Generate a shopping list for a plan
-    if (path.match(/^\/api\/meal-plans\/\d+\/shopping-list$/) && request.method === 'POST') {
-        const planId = path.split('/')[3];
-        const plan = (await env.DB.prepare("SELECT * FROM meal_plans WHERE id = ? AND user_id = ?").bind(planId, userId).first()) as { id: number; name: string } | null;
-        if (!plan) return new Response('Meal plan not found', { status: 404 });
-
-        const res = await env.DB.prepare(
-            `SELECT r.ingredients FROM meal_plan_recipes mpr JOIN recipes r ON mpr.recipe_id = r.id WHERE mpr.meal_plan_id = ?`
-        ).bind(planId).all();
-        const plannedRecipes = res.results as { ingredients: string }[];
-
-        if (plannedRecipes.length === 0) {
-            return new Response(JSON.stringify({ success: true, message: 'No recipes in plan' }));
-        }
-
-        const shoppingListStmt = env.DB.prepare("INSERT INTO shopping_list (user_id, ingredient_name, quantity, unit, recipe_name) VALUES (?, ?, ?, ?, ?)");
-        const batch = [];
-
-        for (const recipe of plannedRecipes) {
-            try {
-                const ingredientsData = JSON.parse(recipe.ingredients);
-                for (const section of ingredientsData) {
-                    for (const item of section.items) {
-                        batch.push(shoppingListStmt.bind(userId, item.name, item.quantity || '', item.unit || '', plan.name));
-                    }
-                }
-            } catch (e) {
-                console.error(`Could not parse ingredients for a recipe in plan ${planId}:`, recipe.ingredients);
-            }
-        }
-        
-        if (batch.length > 0) {
-            await env.DB.batch(batch);
-        }
-
-        return new Response(JSON.stringify({ success: true, items_added: batch.length }));
-    }
-    
-    if (path === '/api/meal-plan-recipes' && request.method === 'POST') {
-        const { meal_plan_id, recipe_id, day_of_week, meal_time } = (await request.json()) as { meal_plan_id: number; recipe_id: number; day_of_week: string; meal_time: string; };
-        if (!meal_plan_id || !recipe_id || !day_of_week || !meal_time) {
-            return new Response('All fields are required', { status: 400 });
-        }
-        await env.DB.prepare(
-            `INSERT INTO meal_plan_recipes (meal_plan_id, recipe_id, day_of_week, meal_time) VALUES (?, ?, ?, ?)`
-        ).bind(meal_plan_id, recipe_id, day_of_week, meal_time).run();
-        return new Response(JSON.stringify({ success: true }), { status: 201 });
-    }
-
-    if (path.match(/^\/api\/meal-plan-recipes\/\d+$/) && request.method === 'DELETE') {
-        const recipePlanId = path.split('/').pop();
-        await env.DB.prepare(
-            `DELETE FROM meal_plan_recipes 
-             WHERE id = ? 
-             AND meal_plan_id IN (SELECT id FROM meal_plans WHERE user_id = ?)`
-        ).bind(recipePlanId, userId).run();
-        return new Response(JSON.stringify({ success: true }));
-    }
-
-    // --- MEAL LOG ROUTES ---
-//  if (path === '/api/meal-log' && request.method === 'GET') {
-//      const { results } = await env.DB.prepare(
-//        "SELECT ml.eaten_date, r.name as recipe_name FROM meal_log ml JOIN recipes r ON ml.recipe_id = r.id WHERE ml.user_id = ? ORDER BY ml.eaten_date DESC"
-//      ).bind(userId).all();
-//      return new Response(JSON.stringify(results), { headers: { 'Content-Type': 'application/json' } });
-//    }
-//    
-//    if (path.startsWith('/api/meal-log') && request.method === 'POST') {
-//        const { recipe_id, eaten_date, notes } = (await request.json()) as { recipe_id: number; eaten_date: string; notes: string; };
-//       if (!recipe_id || !eaten_date) return new Response('recipe_id and eaten_date are required', { status: 400 });
-//        await env.DB.prepare("INSERT INTO meal_log (recipe_id, eaten_date, user_id, notes) VALUES (?, ?, ?, ?)").bind(recipe_id, eaten_date, userId, notes).run();
-//        return new Response(JSON.stringify({ success: true }), { status: 201 });
-//    }
-  
-// --- MEAL LOG ROUTES --- UPDATED FOR SHARED VIEW
-    // Define shared users
-    const SHARED_USER_GROUP = ['nicolasj.oliver@gmail.com', 'rachelcasey246@gmail.com'];
 
     if (path === '/api/meal-log' && request.method === 'GET') {
       // If the current user is in the group, fetch logs for all group members
